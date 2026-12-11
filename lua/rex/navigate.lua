@@ -16,7 +16,7 @@ function M.go(key)
   local win = vim.api.nvim_get_current_win()
   pcall(vim.cmd.wincmd, key)
   if vim.api.nvim_get_current_win() == win then
-    rex.run({ "focus", directions[key], "--wrap" })
+    rex.run({ "focus", directions[key], "--wrap", "-s", vim.env.REX_BLOCK })
   end
 end
 

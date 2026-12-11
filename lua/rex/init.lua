@@ -13,7 +13,7 @@ function M.in_neorex()
 end
 
 function M.active()
-  return vim.env.REX_BLOCK ~= nil and vim.env.REX_SESSION ~= nil and not M.in_neorex() and #vim.api.nvim_list_uis() > 0
+  return (vim.env.REX_BLOCK or "") ~= "" and not M.in_neorex() and #vim.api.nvim_list_uis() > 0
 end
 
 function M.bin()

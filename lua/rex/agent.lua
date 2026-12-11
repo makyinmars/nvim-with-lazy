@@ -25,12 +25,14 @@ local function describe(agent)
   if agent.label and agent.label ~= "" and agent.label ~= "shell" then
     name = agent.label
   end
-  local where = agent.session_id == vim.env.REX_SESSION and "" or ("  · " .. (agent.session_label or "other session"))
+  local where = agent.here and "" or ("  · " .. (agent.session_label or "other session"))
   return string.format("%s %s  · %s%s", state_icons[agent.state] or "○", name, agent.app, where)
 end
 
 local function fetch(on_agents)
-  rex.run({ "do", "agent_panes", "--json" }, nil, function(ok, out, err)
+  -- A full block ID follows its tab between sessions. If the block is gone,
+  -- fail instead of letting Rex pick a different session's agent.
+  rex.run({ "do", "agent_panes", "-s", vim.env.REX_BLOCK, "--json" }, nil, function(ok, out, err)
     if not ok then
       return notify("Couldn't list agent panes: " .. vim.trim(err), warn)
     end
@@ -56,7 +58,7 @@ local function choose(force, on_choice)
       end
     end
     local here = vim.tbl_filter(function(agent)
-      return agent.session_id == vim.env.REX_SESSION
+      return agent.here
     end, agents)
     if not force and #here == 1 then
       target = here[1]
@@ -260,7 +262,14 @@ end
 
 function M.focus()
   choose(false, function(agent)
-    rex.run({ "do", "focus_pane", "block_id=" .. agent.block_id, "session_id=" .. agent.session_id })
+    rex.run({
+      "do",
+      "focus_pane",
+      "-s",
+      vim.env.REX_BLOCK,
+      "block_id=" .. agent.block_id,
+      "session_id=" .. agent.session_id,
+    })
   end)
 end
 
