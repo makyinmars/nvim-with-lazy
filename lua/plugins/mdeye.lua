@@ -8,7 +8,6 @@ return {
     { "3rd/image.nvim", opts = {} },
   },
   cmd = "MDEye",
-  ft = "markdown",
   keys = {
     { "<leader>me", "<cmd>MDEye<cr>", desc = "Toggle Markdown document view" },
     { "<leader>mc", "<cmd>MDEye current<cr>", desc = "Markdown document view in current window" },

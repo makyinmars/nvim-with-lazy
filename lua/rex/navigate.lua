@@ -1,4 +1,4 @@
--- One grid for Neovim splits and Rex panes, like vim-tmux-navigator.
+-- Navigate Neovim splits and Rex panes with the same keys.
 --
 -- Rex's Leader h/j/k/l (and Cmd+Alt+arrows) run its navigate action. In a pane
 -- running this Neovim, that action sends F13-F16 here instead of moving Rex's

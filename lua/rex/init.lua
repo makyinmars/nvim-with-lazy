@@ -13,7 +13,8 @@ function M.in_neorex()
 end
 
 function M.active()
-  return (vim.env.REX_BLOCK or "") ~= "" and not M.in_neorex() and #vim.api.nvim_list_uis() > 0
+  -- A nested :terminal inherits REX_BLOCK, but the outer editor owns the pane.
+  return (vim.env.REX_BLOCK or "") ~= "" and not vim.env.NVIM and not M.in_neorex() and #vim.api.nvim_list_uis() > 0
 end
 
 function M.bin()
@@ -55,9 +56,12 @@ local function start_server()
   if vim.tbl_contains(vim.fn.serverlist(), path) then
     return
   end
-  if vim.uv.fs_stat(path) then
-    -- Another Neovim in this pane owns it (one started from a :terminal), or
-    -- a crashed one left it behind.
+  local stat = vim.uv.fs_lstat(path)
+  if stat then
+    if stat.type ~= "socket" then
+      return
+    end
+    -- Only replace a stale socket left behind by a crashed editor.
     local ok, chan = pcall(vim.fn.sockconnect, "pipe", path, { rpc = true })
     if ok and chan > 0 then
       vim.fn.chanclose(chan)
@@ -65,7 +69,45 @@ local function start_server()
     end
     os.remove(path)
   end
-  pcall(vim.fn.serverstart, path)
+  local ok, err = pcall(vim.fn.serverstart, path)
+  if not ok then
+    vim.notify("Rex couldn't start the file opener: " .. tostring(err), vim.log.levels.WARN)
+  end
+end
+
+-- Prefer the target's existing split, then the current editor, then another
+-- editor in this tab. Leave terminal, quickfix and picker windows intact.
+local function open_file(file)
+  local buf = vim.fn.bufadd(file)
+  vim.bo[buf].buflisted = true
+  if vim.api.nvim_get_current_buf() == buf and vim.api.nvim_win_get_config(0).relative == "" then
+    return
+  end
+  local current = vim.api.nvim_get_current_win()
+  local editor
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_config(win).relative == "" then
+      local shown = vim.api.nvim_win_get_buf(win)
+      if shown == buf then
+        vim.api.nvim_set_current_win(win)
+        return
+      end
+      local bo = vim.bo[shown]
+      if
+        (not editor or win == current)
+        and not vim.wo[win].winfixbuf
+        and (bo.buftype == "" or bo.filetype == "snacks_dashboard")
+      then
+        editor = win
+      end
+    end
+  end
+  if editor then
+    vim.api.nvim_set_current_win(editor)
+    vim.cmd.buffer(buf)
+  else
+    vim.cmd.sbuffer(buf)
+  end
 end
 
 --- Open a file at a position. Rex calls this through the socket:
@@ -73,18 +115,13 @@ end
 function M.open(file, line, col)
   vim.schedule(function()
     vim.cmd.stopinsert()
-    -- Leave floating windows such as pickers.
-    if vim.api.nvim_win_get_config(0).relative ~= "" then
-      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-        if vim.api.nvim_win_get_config(win).relative == "" then
-          vim.api.nvim_set_current_win(win)
-          break
-        end
-      end
+    local ok, err = pcall(open_file, file)
+    if not ok then
+      return vim.notify("Rex couldn't open " .. file .. ": " .. tostring(err), vim.log.levels.WARN)
     end
-    vim.cmd.edit(vim.fn.fnameescape(file))
-    pcall(vim.api.nvim_win_set_cursor, 0, { line or 1, math.max((col or 1) - 1, 0) })
-    vim.cmd("normal! zz")
+    local row = math.max(1, math.min(line or 1, vim.api.nvim_buf_line_count(0)))
+    vim.api.nvim_win_set_cursor(0, { row, math.max((col or 1) - 1, 0) })
+    vim.cmd("normal! zvzz")
   end)
   return true
 end

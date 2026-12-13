@@ -1,5 +1,39 @@
--- Snacks.nvim customizations
--- LazyVim handles most config; only override what's unique here
+-- Recalculate on resize so a Rex split always leaves room for the shortcuts.
+local function dashboard_sections(dashboard)
+  local size = dashboard:size()
+  dashboard.opts.width = math.min(60, size.width)
+  local keys = #dashboard.opts.preset.keys
+  local show_art = size.width >= 46
+    and size.height >= 18 + keys + 2
+    and vim.uv.cwd() ~= nil
+    and vim.fn.executable("chafa") == 1
+  local rows = size.height - (show_art and 18 or 0)
+  return {
+    {
+      section = "terminal",
+      enabled = show_art,
+      cmd = [[paste <(chafa ~/.config/nvim/assets/meh-user-optimized.png --format=symbols --size 35x17 --speed max 2>/dev/null) <(~/.config/nvim/assets/void.sh)]],
+      height = 17,
+      padding = 1,
+      ttl = 86400,
+    },
+    { section = "keys", gap = rows >= 2 * keys + 1 and 1 or 0, padding = 1 },
+    { section = "startup", enabled = size.width >= 46 and rows >= keys + 2 },
+  }
+end
+
+-- Rex supports Kitty graphics, but this version of Snacks doesn't recognize it.
+local function rex_images()
+  local terminal = require("snacks.image.terminal")
+  local envs = terminal.envs()
+  for _, env in ipairs(envs) do
+    if env.name == "rex" then
+      return
+    end
+  end
+  table.insert(envs, { name = "rex", env = { TERM_PROGRAM = "rex" }, supported = true, placeholders = true })
+end
+
 return {
   "folke/snacks.nvim",
   opts = {
@@ -20,7 +54,7 @@ return {
           { icon = "󰦛 ", key = "s", desc = "Restore Session", section = "session" },
           { icon = "󰏖 ", key = "x", desc = "Lazy Extras", action = ":LazyExtras" },
           { icon = "󰒲 ", key = "l", desc = "Lazy", action = ":Lazy" },
-          { icon = "󰊠 ", key = "t", desc = "Ghostty Config", action = ":e ~/.config/ghostty/config" },
+          { icon = "󰊠 ", key = "t", desc = "Rex Config", action = ":e ~/.config/rex/init.lua" },
           {
             icon = "󰑴 ",
             key = "a",
@@ -30,22 +64,16 @@ return {
           { icon = "󰈆 ", key = "q", desc = "Quit", action = ":qa" },
         },
       },
-      sections = {
-        {
-          section = "terminal",
-          -- Snacks uses cwd in the cache key; it can be nil if the directory was deleted.
-          enabled = function()
-            return vim.uv.cwd() ~= nil
-          end,
-          cmd = [[paste <(chafa ~/.config/nvim/assets/meh-user-optimized.png --format=symbols --size 35x17 --speed max 2>/dev/null) <(~/.config/nvim/assets/void.sh)]],
-          height = 17,
-          padding = 1,
-          ttl = 0,
-        },
-        { section = "keys", gap = 1, padding = 1 },
-        { section = "startup" },
-      },
+      sections = { dashboard_sections },
     },
+
+    image = vim.env.TERM_PROGRAM == "rex"
+        and require("rex").active()
+        and {
+          config = rex_images,
+          doc = { enabled = false }, -- Leave document views to MDEye.
+        }
+      or nil,
 
     -- Floating terminal preference
     terminal = {
@@ -70,113 +98,11 @@ return {
         explorer = { hidden = true },
       },
       icons = {
-        files = {
-          enabled = true,
-          dir = "󰉋 ",
-          dir_open = "󰝰 ",
-          file = "󰈔 ",
-        },
-        keymaps = {
-          nowait = "󰓅 ",
-        },
-        tree = {
-          vertical = "│ ",
-          middle = "├╴",
-          last = "└╴",
-        },
-        undo = {
-          saved = " ",
-        },
-        ui = {
-          live = "󰐰 ",
-          hidden = "󰘓 ",
-          ignored = "󰈉 ",
-          follow = "󰆿 ",
-          selected = "● ",
-          unselected = "○ ",
-        },
-        git = {
-          enabled = true,
-          commit = "󰜘 ",
-          staged = "● ",
-          added = " ",
-          deleted = " ",
-          ignored = "󰈉 ",
-          modified = " ",
-          renamed = "󰑕 ",
-          unmerged = " ",
-          untracked = " ",
-        },
-        diagnostics = {
-          Error = " ",
-          Warn = " ",
-          Hint = "󰌵 ",
-          Info = " ",
-        },
-        lsp = {
-          unavailable = "󰅜 ",
-          enabled = "󰄴 ",
-          disabled = "󰅖 ",
-          attached = "󰖩 ",
-        },
-        kinds = {
-          Array = "󰅪 ",
-          Boolean = "󰨙 ",
-          Class = "󰠱 ",
-          Color = "󰏘 ",
-          Control = "󰘵 ",
-          Collapsed = " ",
-          Constant = "󰏿 ",
-          Constructor = " ",
-          Copilot = " ",
-          Enum = " ",
-          EnumMember = " ",
-          Event = " ",
-          Field = "󰜢 ",
-          File = "󰈙 ",
-          Folder = "󰉋 ",
-          Function = "󰊕 ",
-          Interface = " ",
-          Key = "󰌋 ",
-          Keyword = "󰌋 ",
-          Method = "󰆧 ",
-          Module = " ",
-          Namespace = "󰌗 ",
-          Null = "󰟢 ",
-          Number = "󰎠 ",
-          Object = "󰅩 ",
-          Operator = "󰆕 ",
-          Package = " ",
-          Property = "󰜢 ",
-          Reference = "󰈇 ",
-          Snippet = " ",
-          String = " ",
-          Struct = "󰙅 ",
-          Text = " ",
-          TypeParameter = "󰊄 ",
-          Unit = "󰑭 ",
-          Unknown = " ",
-          Value = "󰎠 ",
-          Variable = "󰀫 ",
-        },
+        ui = { hidden = "󰈉 ", ignored = "󰈉 ", follow = "󰘓 " },
+        git = { ignored = "󰈉 ", renamed = "󰑕 " },
+        diagnostics = { Hint = "󰌵 " },
+        lsp = { unavailable = "󰅜 ", enabled = "󰄴 ", disabled = "󰅖 " },
       },
-    },
-  },
-
-  keys = {
-    {
-      "<leader>uz",
-      function()
-        Snacks.zen()
-      end,
-      desc = "Toggle Zen Mode",
-    },
-    {
-      "<leader>uZ",
-      function()
-        Snacks.zen.zoom()
-      end,
-      desc = "Toggle Zoom",
     },
   },
 }

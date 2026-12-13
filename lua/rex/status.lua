@@ -9,8 +9,9 @@
 local M = {}
 
 local last_sent
-local progress = {} -- "client:token" -> { client, title, message, percentage, since }
-local timer
+local progress = {} -- "client:token" -> { client_id, title, message, percentage, since }
+local threshold = 800
+local suspended = false
 
 local function send(state, fields)
   local parts = { "state=" .. state, "id=nvim" }
@@ -25,9 +26,8 @@ local function send(state, fields)
     end
   end
   local sequence = "\27]7501;" .. table.concat(parts, ":") .. "\27\\"
-  if sequence ~= last_sent then
+  if sequence ~= last_sent and pcall(vim.api.nvim_ui_send, sequence) then
     last_sent = sequence
-    pcall(vim.api.nvim_ui_send, sequence)
   end
 end
 
@@ -39,27 +39,41 @@ local function current_file()
   return vim.fn.fnamemodify(name, ":~:.")
 end
 
+local timer, scheduled_refresh
 local function refresh()
+  if suspended then
+    return
+  end
   local now = vim.uv.now()
+  local oldest
   for _, item in pairs(progress) do
-    if now - item.since >= 800 then
-      local msg = item.client .. ": " .. item.title .. (item.message and (" " .. item.message) or "")
-      send("working", { progress = item.percentage, msg = msg })
+    if not oldest or item.since < oldest.since then
+      oldest = item
+    end
+  end
+  if oldest then
+    local remaining = threshold - (now - oldest.since)
+    if remaining <= 0 then
+      local client = vim.lsp.get_client_by_id(oldest.client_id)
+      local msg = (client and client.name or "lsp") .. ": " .. oldest.title
+      send("working", { progress = oldest.percentage, msg = msg .. (oldest.message and (" " .. oldest.message) or "") })
       return
     end
+    timer:start(remaining, 0, scheduled_refresh)
   end
   send("idle", { msg = current_file() })
 end
 
+-- One timer for all clients. A burst of reports must not postpone a pending update.
+scheduled_refresh = vim.schedule_wrap(refresh)
 local function refresh_soon(delay)
-  timer:stop()
-  timer:start(delay or 200, 0, vim.schedule_wrap(refresh))
+  delay = delay or 200
+  if not suspended and (not timer:is_active() or timer:get_due_in() > delay) then
+    timer:start(delay, 0, scheduled_refresh)
+  end
 end
 
 function M.setup()
-  if not vim.api.nvim_ui_send then
-    return
-  end
   timer = assert(vim.uv.new_timer())
   local group = vim.api.nvim_create_augroup("rex_status", { clear = true })
 
@@ -68,31 +82,56 @@ function M.setup()
     callback = function(ev)
       local params = ev.data and ev.data.params
       local value = params and params.value
-      if type(value) ~= "table" then
+      if not params or type(value) ~= "table" then
         return
       end
       local key = ev.data.client_id .. ":" .. tostring(params.token)
       if value.kind == "begin" then
-        local client = vim.lsp.get_client_by_id(ev.data.client_id)
         progress[key] = {
-          client = client and client.name or "lsp",
+          client_id = ev.data.client_id,
           title = value.title or "",
           message = value.message,
           percentage = value.percentage,
           since = vim.uv.now(),
         }
-        vim.defer_fn(refresh, 900)
+        refresh_soon(threshold)
       elseif value.kind == "report" and progress[key] then
         progress[key].message = value.message or progress[key].message
         progress[key].percentage = value.percentage or progress[key].percentage
-      elseif value.kind == "end" then
+        if vim.uv.now() - progress[key].since >= threshold then
+          refresh_soon()
+        end
+      elseif value.kind == "end" and progress[key] then
         progress[key] = nil
+        refresh_soon()
       end
-      refresh_soon()
     end,
   })
 
-  vim.api.nvim_create_autocmd({ "BufEnter", "DirChanged" }, {
+  -- A stopped server may never send its final progress notification.
+  vim.api.nvim_create_autocmd("LspDetach", {
+    group = group,
+    callback = function(ev)
+      if not next(progress) then
+        return
+      end
+      local id = ev.data.client_id
+      vim.schedule(function()
+        local client = vim.lsp.get_client_by_id(id)
+        if client and next(client.attached_buffers) then
+          return
+        end
+        for key, item in pairs(progress) do
+          if item.client_id == id then
+            progress[key] = nil
+            refresh_soon()
+          end
+        end
+      end)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufFilePost", "DirChanged" }, {
     group = group,
     callback = function()
       refresh_soon()
@@ -102,6 +141,8 @@ function M.setup()
   vim.api.nvim_create_autocmd({ "VimLeavePre", "VimSuspend" }, {
     group = group,
     callback = function()
+      suspended = true
+      timer:stop()
       send("clear")
     end,
   })
@@ -109,6 +150,7 @@ function M.setup()
   vim.api.nvim_create_autocmd("VimResume", {
     group = group,
     callback = function()
+      suspended = false
       last_sent = nil
       refresh()
     end,

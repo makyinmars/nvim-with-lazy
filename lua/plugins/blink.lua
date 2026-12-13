@@ -2,8 +2,10 @@
 return {
   {
     "saghen/blink.cmp",
-    -- Initialize before the first InsertEnter so manual signature help is ready.
-    event = { "VeryLazy", "InsertEnter", "CmdlineEnter" },
+    -- Warm up signature help when an LSP attaches. LazyVim also loads Blink
+    -- on InsertEnter and CmdlineEnter, including in buffers without an LSP.
+    event = "LspAttach",
+    cmd = "BlinkCmp",
     opts = {
       sources = {
         providers = {

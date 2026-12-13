@@ -8,6 +8,7 @@
 -- otherwise you pick one, and the pick is remembered until <leader>at.
 
 local rex = require("rex")
+local reference = require("config.reference").format
 
 local M = {}
 
@@ -116,13 +117,6 @@ local function path(buf)
     return nil
   end
   return vim.fn.fnamemodify(name, ":.")
-end
-
-local function reference(file, first, last)
-  if first == last then
-    return string.format("@%s#L%d", file, first)
-  end
-  return string.format("@%s#L%d-L%d", file, first, last)
 end
 
 local function code(first, last)

@@ -20,14 +20,14 @@ A personal [LazyVim](https://www.lazyvim.org/)-based Neovim setup focused on Typ
 - Neovim 0.12+
 - Git, `rg`, `fd`, `fzf`, and `lazygit`
 - A Nerd Font
-- `chafa` for the dashboard image
+- Optional `chafa` for dashboard artwork. Small panes prioritize shortcuts and skip the image process.
 - Language runtimes and tools for the projects you edit; Mason manages most editor tooling
 - Mason installs TypeScript 7 (`tsc`) for its native language server. Project-local TypeScript 7+ takes priority; older compilers fall back to Mason's version.
 
 Optional integrations:
 
 - Set `YOUTUBE_API_KEY` to use the YouTube Music provider in Jam.
-- The Rex integration in `lua/rex/` is active when the `rex` CLI is on `PATH`.
+- The Rex integration in `lua/rex/` runs in interactive Rex panes. It uses `REX_BIN_DIR` or the `rex` CLI on `PATH` and the actions in `~/.config/rex`. Headless sessions, nested Neovim terminals and the native neorex frontend skip the pane hooks.
 - Local plugins are enabled only when their directories exist:
   - `~/Development/NVIM/mdeye.nvim`
   - `~/Development/NVIM/jam.nvim`
@@ -64,6 +64,7 @@ nvim
 | `<leader>ghr` | Reset the current Git hunk |
 | `<leader>me` | Toggle the MDEye Markdown view |
 | `<leader>mz` | Zoom and pan the image under the MDEye preview cursor (`gz` inside the preview) |
+| `<leader>y` / `<leader>Y` | Copy an `@path#L…` reference for the current line or selection, without or with code |
 | `<leader>ay` | Send an `@path#L…` reference to the Rex agent |
 | `<leader>aY` | Send that reference together with the code |
 | `<leader>ap` | Ask the agent about the current line or Visual selection |
@@ -76,7 +77,16 @@ nvim
 | `<leader>aa` | Go to the agent pane |
 | `<leader>jm` | Search YouTube Music with Jam |
 
-`lua/rex/` treats Neovim splits and Rex panes as one grid. Rex's `Leader h/j/k/l` (and `Cmd+Alt+arrows`) send `<F13>`–`<F16>` into this Neovim, which move to the split in that direction and hand focus back to Rex at the edge.
+## Rex
+
+- On the dashboard, `t` opens `~/.config/rex/init.lua`.
+- Rex's `Leader h/j/k/l` and `Cmd+Alt+arrows` move between Neovim splits, then hand focus back to Rex at the edge.
+- `Leader Shift+F` opens a file location in the running editor. It reuses a visible split in the current tab, reveals folded lines and keeps unsaved edits.
+- `Leader Shift+V` launches the optional neorex frontend. Neorex manages its own panes and gets a statusline per window.
+- The agent shortcuts above paste context without submitting it. Use `<leader>at` to change targets.
+- Rex shows the current file when idle and reports language server work lasting at least 800 ms. Snacks handles standalone image previews in the Rex terminal.
+
+Ordinary editor launches save the session on exit. Use `nvim -i NONE` for temporary edits or tests. This config skips session autosave with `-i NONE` or `--headless`, and manual restores still work.
 
 Use `<leader>?` to inspect buffer-local mappings and `:LazyExtras` to review enabled LazyVim extras.
 
@@ -101,7 +111,9 @@ nvim --headless "+checkhealth" +qa
 git diff --check
 ```
 
-Use `:Lazy restore` to restore pinned plugin versions. Use `:Lazy sync` when you intend to install, remove, and update plugins and refresh the lockfile.
+Use `:Lazy check` to check for updates. Automatic checks and plugin spec polling are off to reduce background work across panes. Restart Neovim after editing plugin specs. Use `:Lazy restore` for pinned versions and `:Lazy sync` to update plugins and the lockfile.
+
+Blink loads on LSP attachment, Insert mode or command-line use. Code-action indicators refresh on normal-mode pauses. Markdown uses Marksman without starting Tailwind, and MDEye loads on its command or shortcuts. Standard npm TypeScript installs use the package version to skip a blocking compiler probe. Wrappers and Deno workspaces keep nvim-lspconfig's detection.
 
 In OXC projects such as Cima, Oxfmt is the sole Conform formatter and Oxlint uses the repository's lint config. The Oxfmt language server and ESLint auto-formatting are disabled to avoid duplicate formatting. ESLint still provides diagnostics and code actions where configured. Outside configured Oxfmt projects, the existing formatter selection applies.
 
@@ -109,4 +121,4 @@ Inside Neovim, use `:Lazy` for plugin management, `:Mason` for external editor t
 
 ## License
 
-[MIT](LICENSE)
+[Apache 2.0](LICENSE)

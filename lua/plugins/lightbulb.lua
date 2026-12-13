@@ -1,9 +1,6 @@
 return {
   "kosayoda/nvim-lightbulb",
   event = "LspAttach",
-  config = function()
-    require("nvim-lightbulb").setup({
-      autocmd = { enabled = true },
-    })
-  end,
+  -- Request code actions on a normal-mode pause. Leave Insert mode to completion.
+  opts = { autocmd = { enabled = true, events = { "CursorHold" }, updatetime = -1 } },
 }
